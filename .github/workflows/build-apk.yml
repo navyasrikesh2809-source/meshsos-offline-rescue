@@ -1,0 +1,22 @@
+﻿name: Build MeshSOS APK
+on: [push]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+      - run: flutter pub get
+        working-directory: ./meshsos-v2/mobile_app
+      - run: flutter build apk --release
+        working-directory: ./meshsos-v2/mobile_app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meshsos-release-apk
+          path: mobile_app/build/app/outputs/flutter-apk/app-release.apk
