@@ -6,7 +6,7 @@
 
 android {
     namespace = "com.meshsos.mobile_app"
-    compileSdk = 37
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

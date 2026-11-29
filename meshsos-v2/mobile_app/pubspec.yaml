@@ -1,4 +1,4 @@
-name: mobile_app
+﻿name: mobile_app
 description: "A new Flutter project."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
@@ -44,7 +44,7 @@ dependencies:
   uuid: ^4.6.0
   http: ^1.6.0
   battery_plus: ^7.1.2
-  permission_handler: ^13.0.2
+  permission_handler: ^11.3.1
 
 dev_dependencies:
   flutter_test:
