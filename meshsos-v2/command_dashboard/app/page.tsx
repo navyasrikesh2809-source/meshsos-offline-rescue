@@ -1,394 +1,60 @@
-"use client";
+import Link from "next/link";
+import { ArrowDown, ArrowRight, Bluetooth, Check, ChevronRight, Fingerprint, HeartPulse, MapPin, Radio, ShieldCheck, Signal, Siren, Wifi, Waves } from "lucide-react";
+import styles from "./landing.module.css";
 
-import dynamic from "next/dynamic";
-import {
-  Activity,
-  AlertTriangle,
-  Battery,
-  Clock3,
-  MapPin,
-  Radio,
-  Send,
-  Users,
-} from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+const steps = [
+  { number: "01", title: "Someone sends an SOS", text: "A signed emergency packet captures the essentials: category, urgency, people needing help and any available location." },
+  { number: "02", title: "Nearby devices relay it", text: "Nearby phones discover one another and pass packets across the local mesh—even without an internet connection." },
+  { number: "03", title: "A gateway syncs when it can", text: "Queued packets travel to the gateway when connectivity is available, where signatures and packet data are verified." },
+  { number: "04", title: "Responders coordinate", text: "Verified incidents appear in the rescue dashboard. Dispatch acknowledgements can travel back along the reverse route." },
+];
+const technologies = [
+  { icon: Bluetooth, name: "Nearby Connections", detail: "Peer discovery and Wi-Fi P2P cluster transport" },
+  { icon: Waves, name: "Delay-tolerant delivery", detail: "Persistent packet store, queued sync and hop limits" },
+  { icon: Fingerprint, name: "Ed25519 signatures", detail: "Signed SOS packets and verified rescue acknowledgements" },
+  { icon: Signal, name: "Bloom filter", detail: "Efficient duplicate checks for seen packet IDs" },
+  { icon: HeartPulse, name: "On-device voice triage", detail: "Speech recognition, category and urgency extraction" },
+  { icon: Radio, name: "Reverse-path ACKs", detail: "Signed dispatch acknowledgements routed back to a device" },
+];
+const features = [
+  { icon: Radio, title: "Offline-first by design", text: "Create, sign and queue SOS packets locally; synchronization can wait until a gateway is reachable." },
+  { icon: ShieldCheck, title: "Signed and verified", text: "Ed25519 signatures protect packet integrity and let the gateway reject invalid SOS payloads." },
+  { icon: Waves, title: "Multi-hop relaying", text: "Nearby devices can carry packets onward with route tracking, hop limits and duplicate suppression." },
+  { icon: MapPin, title: "Incident awareness", text: "The dashboard groups located reports and visualizes reported routes for responder context." },
+  { icon: Siren, title: "Rescue coordination", text: "Operators can dispatch a responder unit and queue signed acknowledgements for reverse delivery." },
+  { icon: Check, title: "Honest delivery state", text: "Queued, synced and acknowledged are different states. MeshSOS only reports what the system confirms." },
+];
 
-type HopPoint = {
-  nodeId: string;
-  latitude: number;
-  longitude: number;
-};
-
-type IncidentPacket = {
-  packetId: string;
-  originNodeId: string;
-  hopChain: string[];
-  hopLocations?: HopPoint[];
-  severity: number;
-  headcount: number;
-  transcript: string;
-  batteryPct: number | null;
-  estimatedFloor: number | null;
-  location: { latitude: number; longitude: number };
-};
-
-type Incident = {
-  incidentId: string;
-  latitude: number;
-  longitude: number;
-  headcount: number;
-  maxSeverity: number;
-  category: string;
-  packets: IncidentPacket[];
-  hopPaths: { packetId: string; points: HopPoint[] }[];
-  transcripts: string[];
-  batteryPct: number | null;
-  estimatedFloor: number | null;
-  createdAt: string;
-  updatedAt: string;
-};
-
-const IncidentMap = dynamic(() => import("../components/IncidentMap"), {
-  ssr: false,
-  loading: () => (
-    <div className="map-loading">
-      <MapPin size={20} />
-      Loading incident map…
-    </div>
-  ),
-});
-
-const gatewayUrl =
-  process.env.NEXT_PUBLIC_GATEWAY_URL ?? "http://localhost:4000";
-
-function severityClass(incident: Incident) {
-  if (incident.category === "RESOURCE") return "resource";
-  if (incident.maxSeverity >= 9) return "critical";
-  if (incident.maxSeverity >= 6) return "high";
-  return "normal";
+function NetworkArt() {
+  return <div className={styles.networkArt} aria-label="Illustration of devices relaying an emergency signal through a mesh to a rescue gateway">
+    <div className={styles.artOrb} /><div className={styles.artGrid} />
+    <svg className={styles.connections} viewBox="0 0 600 470" aria-hidden="true">
+      <path d="M104 285 220 165 330 242 465 126M220 165l54 188 56-111 135 84M104 285l170 68 191-227" />
+      <path className={styles.signalPath} d="M104 285 220 165 330 242 465 126" />
+      <circle cx="104" cy="285" r="3"/><circle cx="220" cy="165" r="3"/><circle cx="330" cy="242" r="3"/><circle cx="465" cy="126" r="3"/><circle cx="274" cy="353" r="3"/><circle cx="465" cy="326" r="3"/>
+    </svg>
+    <div className={`${styles.node} ${styles.nodePhone}`}><div className={styles.nodeIcon}><Siren size={23}/></div><b>SOS beacon</b><span>FIELD DEVICE</span></div>
+    <div className={`${styles.node} ${styles.nodeRelay}`}><div className={styles.nodeIcon}><Radio size={22}/></div><b>Relay node</b><span>NEARBY DEVICE</span></div>
+    <div className={`${styles.node} ${styles.nodeMesh}`}><div className={styles.nodeIcon}><Bluetooth size={22}/></div><b>Mesh link</b><span>LOCAL NETWORK</span></div>
+    <div className={`${styles.node} ${styles.nodeGateway}`}><div className={`${styles.nodeIcon} ${styles.gatewayIcon}`}><Wifi size={23}/></div><b>Gateway</b><span>SYNC WHEN AVAILABLE</span></div>
+    <div className={styles.artLabel}><span className={styles.pulseDot}/> NETWORK ROUTE <b>ACTIVE</b></div>
+    <div className={styles.artCaption}><span>PACKET</span><strong>signed · queued · relayed</strong></div>
+  </div>
 }
 
-function formatTime(value: string) {
-  return new Intl.DateTimeFormat(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
-}
-
-export default function Home() {
-  const [clusters, setClusters] = useState<Incident[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [connected, setConnected] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [dispatching, setDispatching] = useState(false);
-  const [responderUnit, setResponderUnit] = useState("RESCUE-01");
-  const [etaMinutes, setEtaMinutes] = useState(12);
-  const [dispatchNotice, setDispatchNotice] = useState<string | null>(null);
-
-  const selected = useMemo(
-    () => clusters.find((cluster) => cluster.incidentId === selectedId) ?? null,
-    [clusters, selectedId],
-  );
-  const totalVictims = useMemo(
-    () => clusters.reduce((total, cluster) => total + cluster.headcount, 0),
-    [clusters],
-  );
-
-  const refreshClusters = useCallback(async () => {
-    try {
-      const response = await fetch(`${gatewayUrl}/api/mesh/clusters`, {
-        cache: "no-store",
-      });
-      if (!response.ok) throw new Error(`Gateway returned ${response.status}`);
-      const body = (await response.json()) as { clusters: Incident[] };
-      setClusters(body.clusters);
-      setError(null);
-      setSelectedId((current) =>
-        current && body.clusters.some((item) => item.incidentId === current)
-          ? current
-          : (body.clusters[0]?.incidentId ?? null),
-      );
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Gateway connection failed",
-      );
-    }
-  }, []);
-
-  useEffect(() => {
-    const initialRefresh = window.setTimeout(() => void refreshClusters(), 0);
-    const poll = window.setInterval(() => void refreshClusters(), 6000);
-    let disposed = false;
-    let reconnectTimer: number | undefined;
-    let socket: WebSocket;
-
-    const connect = () => {
-      if (disposed) return;
-      const socketUrl = gatewayUrl.replace(/^http/, "ws");
-      socket = new WebSocket(socketUrl);
-      socket.onopen = () => setConnected(true);
-      socket.onmessage = (event) => {
-        try {
-          const message = JSON.parse(event.data as string) as {
-            type: string;
-            clusters?: Incident[];
-            incidentId?: string;
-            responderUnitId?: string;
-            etaMinutes?: number;
-          };
-          if (message.type === "clusters" && message.clusters) {
-            setClusters(message.clusters);
-            setSelectedId((current) => current ?? message.clusters?.[0]?.incidentId ?? null);
-          } else if (message.type === "dispatch") {
-            setDispatchNotice(
-              `${message.responderUnitId} dispatched · ETA ${message.etaMinutes} min`,
-            );
-            void refreshClusters();
-          }
-        } catch {
-          setError("Received an invalid live update from the gateway.");
-        }
-      };
-      socket.onclose = () => {
-        setConnected(false);
-        if (!disposed) reconnectTimer = window.setTimeout(connect, 2000);
-      };
-      socket.onerror = () => setConnected(false);
-    };
-
-    connect();
-    return () => {
-      disposed = true;
-      window.clearTimeout(initialRefresh);
-      window.clearInterval(poll);
-      if (reconnectTimer !== undefined) window.clearTimeout(reconnectTimer);
-      socket?.close();
-    };
-  }, [refreshClusters]);
-
-  const dispatchSelected = async () => {
-    if (!selected) return;
-    setDispatching(true);
-    setDispatchNotice(null);
-    try {
-      const response = await fetch(`${gatewayUrl}/api/mesh/dispatch`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          clusterId: selected.incidentId,
-          responderUnitId: responderUnit,
-          etaMinutes,
-        }),
-      });
-      const body = (await response.json()) as {
-        error?: string;
-        responderUnitId?: string;
-        etaMinutes?: number;
-        acknowledgements?: unknown[];
-      };
-      if (!response.ok) throw new Error(body.error ?? "Dispatch was rejected.");
-      setDispatchNotice(
-        `${body.responderUnitId} dispatched · ETA ${body.etaMinutes} min · ${
-          body.acknowledgements?.length ?? 0
-        } offline ACK(s) queued`,
-      );
-      await refreshClusters();
-    } catch (reason) {
-      setError(
-        reason instanceof Error ? reason.message : "Unable to dispatch unit",
-      );
-    } finally {
-      setDispatching(false);
-    }
-  };
-
-  return (
-    <main className="command-shell">
-      <aside className="command-sidebar">
-        <header className="brand-row">
-          <div className="brand-mark">
-            <Radio size={21} />
-          </div>
-          <div>
-            <p className="brand-name">MeshSOS</p>
-            <p className="brand-subtitle">TACTICAL RESCUE NETWORK</p>
-          </div>
-          <div className={`live-indicator ${connected ? "is-live" : ""}`}>
-            <span />
-            {connected ? "LIVE" : "RECONNECTING"}
-          </div>
-        </header>
-
-        <section className="summary-grid" aria-label="Incident summary">
-          <div className="summary-card">
-            <Users size={17} />
-            <strong>{totalVictims}</strong>
-            <span>PEOPLE AT RISK</span>
-          </div>
-          <div className="summary-card">
-            <AlertTriangle size={17} />
-            <strong>{clusters.length}</strong>
-            <span>ACTIVE CLUSTERS</span>
-          </div>
-        </section>
-
-        <div className="section-heading">
-          <div>
-            <span className="eyebrow">LIVE SITUATION</span>
-            <h1>Incident clusters</h1>
-          </div>
-          <span className="cluster-count">{clusters.length.toString().padStart(2, "0")}</span>
-        </div>
-
-        {error && <div className="error-banner">{error}</div>}
-
-        <div className="incident-list">
-          {clusters.length === 0 ? (
-            <div className="empty-state">
-              <Activity size={25} />
-              <strong>Listening for SOS beacons</strong>
-              <span>Verified packets will appear here as gateway nodes sync.</span>
-            </div>
-          ) : (
-            clusters.map((incident) => (
-              <button
-                className={`incident-row ${
-                  selectedId === incident.incidentId ? "selected" : ""
-                }`}
-                key={incident.incidentId}
-                onClick={() => setSelectedId(incident.incidentId)}
-                type="button"
-              >
-                <span className={`severity-dot ${severityClass(incident)}`} />
-                <span className="incident-copy">
-                  <span className="incident-title">
-                    {incident.category} · {incident.maxSeverity}/10
-                  </span>
-                  <span className="incident-meta">
-                    <Users size={13} /> {incident.headcount} people
-                    <Clock3 size={13} /> {formatTime(incident.updatedAt)}
-                  </span>
-                </span>
-                <span className="incident-arrow">›</span>
-              </button>
-            ))
-          )}
-        </div>
-
-        {selected && (
-          <section className="dispatch-panel">
-            <div className="section-heading compact">
-              <div>
-                <span className="eyebrow">SELECTED INCIDENT</span>
-                <h2>Rescue dispatch</h2>
-              </div>
-              <span className={`severity-pill ${severityClass(selected)}`}>
-                {severityClass(selected).toUpperCase()}
-              </span>
-            </div>
-            <div className="detail-grid">
-              <div className="detail-item">
-                <Users size={15} />
-                <span>{selected.headcount} victims</span>
-              </div>
-              <div className="detail-item">
-                <Battery size={15} />
-                <span>
-                  {selected.batteryPct === null
-                    ? "Battery unavailable"
-                    : `${selected.batteryPct}% battery`}
-                </span>
-              </div>
-              <div className="detail-item">
-                <MapPin size={15} />
-                <span>
-                  {selected.estimatedFloor === null
-                    ? "Floor unknown"
-                    : `Approx. floor ${selected.estimatedFloor}`}
-                </span>
-              </div>
-              <div className="detail-item">
-                <Radio size={15} />
-                <span>
-                  {selected.packets[0]?.hopChain?.join(" → ") ?? "Route pending"}
-                </span>
-              </div>
-            </div>
-            <blockquote className="transcript">
-              “
-              {selected.transcripts.at(-1) ??
-                "No voice transcript attached to this incident."}
-              ”
-            </blockquote>
-            {dispatchNotice && <div className="dispatch-notice">{dispatchNotice}</div>}
-            <label className="field-label" htmlFor="responder">
-              RESPONDER UNIT
-            </label>
-            <input
-              id="responder"
-              className="dispatch-input"
-              value={responderUnit}
-              onChange={(event) => setResponderUnit(event.target.value)}
-              maxLength={128}
-            />
-            <label className="field-label" htmlFor="eta">
-              ESTIMATED ARRIVAL · MINUTES
-            </label>
-            <input
-              id="eta"
-              className="dispatch-input"
-              type="number"
-              min={0}
-              max={1440}
-              value={etaMinutes}
-              onChange={(event) => setEtaMinutes(Number(event.target.value))}
-            />
-            <button
-              className="dispatch-button"
-              disabled={dispatching || !responderUnit.trim()}
-              onClick={() => void dispatchSelected()}
-              type="button"
-            >
-              <Send size={17} />
-              {dispatching ? "QUEUING DISPATCH…" : "DISPATCH RESCUE UNIT"}
-            </button>
-            <p className="ack-caption">
-              Signed ACK queued for reverse-path delivery to each originating phone.
-            </p>
-          </section>
-        )}
-
-        <footer className="sidebar-footer">
-          <span className="status-light" />
-          Mesh gateway operational
-          <span className="footer-version">v2.0</span>
-        </footer>
-      </aside>
-
-      <section className="map-stage" aria-label="Incident map">
-        <div className="map-topbar">
-          <div>
-            <span className="eyebrow">FIELD OPERATIONS</span>
-            <strong>Geospatial response map</strong>
-          </div>
-          <div className="map-legend">
-            <span><i className="critical" /> CRITICAL</span>
-            <span><i className="high" /> HIGH</span>
-            <span><i className="resource" /> RESOURCE</span>
-          </div>
-        </div>
-        <IncidentMap
-          clusters={clusters}
-          selectedId={selectedId}
-          onSelect={setSelectedId}
-        />
-        <div className="map-status">
-          <span className="status-light" />
-          {connected ? "LIVE TELEMETRY" : "RECONNECTING TO GATEWAY"}
-          <span>·</span>
-          {clusters.length} mapped incident{clusters.length === 1 ? "" : "s"}
-        </div>
-      </section>
-    </main>
-  );
+export default function LandingPage() {
+  return <main className={styles.page}>
+    <header className={styles.nav}><Link href="/" className={styles.brand}><span className={styles.brandIcon}><Radio size={19}/></span>Mesh<span>SOS</span></Link><nav aria-label="Main navigation"><a href="#network">Network</a><a href="#technology">Technology</a><a href="#features">Capabilities</a></nav><div className={styles.navActions}><Link className={styles.textLink} href="/gateway">Gateway <ChevronRight size={14}/></Link><Link className={styles.navButton} href="/dashboard">Open dashboard <ArrowRight size={15}/></Link><Link className={styles.mobileSOS} href="/sos" aria-label="Open SOS">SOS</Link></div></header>
+    <section className={styles.hero}>
+      <div className={styles.heroCopy}><div className={styles.status}><span/> OFFLINE-FIRST RESCUE TECHNOLOGY</div><h1>When networks fail,<br/><em>rescue must continue.</em></h1><p className={styles.lede}>MeshSOS is an emergency communication system designed to move signed SOS messages between nearby devices and rescue teams—even when the wider network is unavailable.</p><div className={styles.heroActions}><a href="#network" className={styles.primary}>Explore the network <ArrowRight size={17}/></a><Link href="/dashboard" className={styles.secondary}>Open rescue dashboard <ChevronRight size={16}/></Link></div><div className={styles.heroNote}><ShieldCheck size={15}/> Built for offline resilience. Clear about what is—and isn’t—connected.</div></div>
+      <NetworkArt/>
+    </section>
+    <div className={styles.ticker}><span>DESIGNED FOR DISCONNECTED MOMENTS</span><i/><span>LOCAL-FIRST</span><i/><span>SIGNED MESSAGES</span><i/><span>STORE · CARRY · FORWARD</span></div>
+    <section className={styles.problem} id="network"><div className={styles.sectionIntro}><span className={styles.kicker}>THE COMMUNICATION GAP</span><h2>When the signal disappears,<br/><em>the need doesn’t.</em></h2><p>Disasters can disrupt the systems people rely on to ask for help and coordinate a response.</p></div><div className={styles.problemGrid}><article><span className={styles.problemNo}>01 / CONNECTIVITY</span><Signal/><h3>Cellular outages</h3><p>Damaged infrastructure or overloaded networks can leave people without a reliable way to reach help.</p></article><article><span className={styles.problemNo}>02 / RESPONSE</span><Radio/><h3>Delayed communication</h3><p>Critical details can be delayed when messages have no path beyond the person who sent them.</p></article><article><span className={styles.problemNo}>03 / COORDINATION</span><Waves/><h3>Disconnected teams</h3><p>Responders need timely, useful incident information to build a shared picture of what’s happening.</p></article><article><span className={styles.problemNo}>04 / LOCATION</span><MapPin/><h3>Hard to find people</h3><p>Location and situation details may be difficult to share when conventional communication fails.</p></article></div></section>
+    <section className={styles.process}><div className={styles.sectionIntro}><span className={styles.kicker}>A MESSAGE FINDs A WAY</span><h2>From one signal<br/><em>to coordinated response.</em></h2><p>MeshSOS uses local device-to-device relaying and a gateway sync path to bridge the gap when connectivity returns.</p></div><div className={styles.steps}>{steps.map((step,i)=><article className={styles.step} key={step.number}><div className={styles.stepTop}><span>{step.number}</span>{i<steps.length-1&&<div className={styles.stepLine}/>}</div><h3>{step.title}</h3><p>{step.text}</p></article>)}</div></section>
+    <section className={styles.tech} id="technology"><div className={styles.techIntro}><span className={styles.kicker}>THE SYSTEM UNDER THE SURFACE</span><h2>Purpose-built for<br/><em>unreliable networks.</em></h2><p>Capabilities below are reflected in this project’s mobile app and gateway implementation—not a promise of universal device compatibility.</p></div><div className={styles.techGrid}>{technologies.map(({icon:Icon,name,detail})=><article key={name}><span className={styles.techIcon}><Icon size={18}/></span><div><h3>{name}</h3><p>{detail}</p></div><ArrowRight size={14}/></article>)}</div><div className={styles.techFoot}><span className={styles.pulseDot}/> BLE / Wi-Fi P2P transport through Android Nearby Connections <span className={styles.techDivider}/><span>Web interfaces do not advertise mesh connectivity</span></div></section>
+    <section className={styles.features} id="features"><div className={styles.featureHeader}><div><span className={styles.kicker}>BUILT AROUND THE SIGNAL</span><h2>Resilience in every<br/><em>part of the chain.</em></h2></div><p>From a locally queued packet to a verified dispatch acknowledgement, the system is designed to keep the message moving.</p></div><div className={styles.featureGrid}>{features.map(({icon:Icon,title,text},i)=><article key={title}><span className={styles.featureIndex}>0{i+1}</span><Icon size={21}/><h3>{title}</h3><p>{text}</p></article>)}</div></section>
+    <section className={styles.finalCta}><div className={styles.ctaGlow}/><span className={styles.kicker}>KEEP THE SIGNAL MOVING</span><h2>Every signal could<br/><em>make a difference.</em></h2><p>Explore the system, or see how verified incidents are presented to rescue coordinators.</p><div><Link href="/sos" className={styles.primary}>Explore MeshSOS <ArrowRight size={16}/></Link><Link href="/dashboard" className={styles.ctaSecondary}>View dashboard <ChevronRight size={16}/></Link></div><small>For emergencies, contact local emergency services whenever possible.</small></section>
+    <footer className={styles.footer}><div className={styles.footerTop}><div><Link href="/" className={styles.brand}><span className={styles.brandIcon}><Radio size={18}/></span>Mesh<span>SOS</span></Link><p>Offline-first emergency messaging<br/>for a world that can’t always stay connected.</p></div><div className={styles.footerLinks}><div><b>EXPLORE</b><a href="#network">How it works</a><a href="#technology">Technology</a><a href="#features">Capabilities</a></div><div><b>INTERFACES</b><Link href="/sos">Emergency SOS</Link><Link href="/dashboard">Rescue dashboard</Link><Link href="/gateway">Gateway operations</Link></div><div><b>TECHNOLOGY</b><span>Flutter · Next.js</span><span>Nearby Connections</span><span>Ed25519 · DTN</span></div></div></div><div className={styles.footerBottom}><span>MeshSOS · an offline-first rescue network project</span><span>Designed for resilience. Not a substitute for emergency services.</span></div></footer>
+  </main>
 }

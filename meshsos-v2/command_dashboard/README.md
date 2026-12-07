@@ -1,36 +1,25 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# MeshSOS web interfaces
 
-## Getting Started
-
-First, run the development server:
+The Next.js application lives in `meshsos-v2/command_dashboard`. Start the existing dashboard and the new landing, SOS, and gateway routes with:
 
 ```bash
+cd meshsos-v2/command_dashboard
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Routes:
+- `/` — project landing page
+- `/sos` — emergency request interface
+- `/dashboard` — existing live rescue command dashboard
+- `/gateway` — gateway operations view
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+To use the gateway-backed views, start the existing Express gateway in a second terminal:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+cd meshsos-v2/backend_gateway
+npm install
+npm start
+```
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The web SOS page is an honest interface prototype: it does not transmit or persist emergency requests because the existing backend accepts signed mobile packets at `/api/mesh/sync` and has no unsigned web SOS endpoint. Use the Android app for actual offline mesh packet creation and delivery. The gateway interface uses the existing health, incident, and WebSocket APIs; unavailable counters and server audit history are labeled as unavailable rather than inferred. Set `NEXT_PUBLIC_GATEWAY_URL` at build/runtime if the gateway is not at `http://localhost:4000`.
